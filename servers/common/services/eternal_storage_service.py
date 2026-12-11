@@ -1,7 +1,7 @@
 import logging
 from decimal import Decimal
 
-from common.services.blockchain import is_error, BlockChainContract, keccak256
+from common.services.blockchain import BCError, is_error, BlockChainContract, keccak256
 
 logger = logging.getLogger(__name__)
 
@@ -37,4 +37,7 @@ class EternalStorageService:
         ret = await self.registry_call("getDecimal", text)
         if is_error(ret):
             return ret
-        return Decimal(ret[0]) * (10 ** Decimal(ret[1]))
+        try:
+            return Decimal(ret[0]).scaleb(int(ret[1]))
+        except (ArithmeticError, ValueError, TypeError) as err:
+            return BCError.Get(err)

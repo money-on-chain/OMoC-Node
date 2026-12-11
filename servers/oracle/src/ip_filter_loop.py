@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import socket
 import time
@@ -30,6 +31,8 @@ class IpFilterLoop(BgTaskExecutor):
             if bi is None:
                 continue
             for oracle in bi.selected_oracles:
+                if not oracle.internetName:
+                    continue
                 try:
                     parsed = urllib3.util.parse_url(oracle.internetName)
                 except (LocationParseError, ValueError, TypeError) as err:
@@ -41,13 +44,15 @@ class IpFilterLoop(BgTaskExecutor):
                     if not name:
                         logger.error("Cannot resolve oracle URL %r: missing host" % oracle.internetName)
                         continue
-                    for ip in helpers.get_ip_addresses(name):
+                    for ip in await asyncio.wait_for(
+                            asyncio.get_running_loop().run_in_executor(
+                                None, helpers.get_ip_addresses, name), timeout=5):
                         self.valid_ips[ip] = now
-                except socket.error as e:
+                except (socket.error, UnicodeError, asyncio.TimeoutError) as e:
                     logger.error("Cannot resolve %r to a valid IP address %r" %
                                  (name, e))
         #  purge the cache
-        _keys = self.valid_ips.keys()
+        _keys = list(self.valid_ips.keys())
         for ip in _keys:
             if now - self.valid_ips[ip] > self.conf.ORACLE_BLOCKCHAIN_INFO_INTERVAL * 2:
                 del self.valid_ips[ip]

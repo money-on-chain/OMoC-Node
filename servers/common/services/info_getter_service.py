@@ -1,6 +1,6 @@
 import logging
 
-from common.services.blockchain import BlockchainAccount, BlockChainContract
+from common.services.blockchain import BlockchainAccount, BlockChainContract, is_error
 from common.services.coin_pair_price_service import CoinPairService
 from common.services.oracle_manager_service import OracleManagerService
 
@@ -19,4 +19,5 @@ class InfoGetterService:
         return await self._contract.bc_execute(method, *args, account=account, wait=wait, **kw)
 
     async def get_oracle_server_info(self, oracle_manager: OracleManagerService, coin_pair_price: CoinPairService):
-        return await self.coin_pair_price_call("getOracleServerInfo", oracle_manager.addr, coin_pair_price.addr)
+        result = await self._contract.bc_call_with_url("getOracleServerInfo", oracle_manager.addr, coin_pair_price.addr)
+        return result if is_error(result) else result[0]

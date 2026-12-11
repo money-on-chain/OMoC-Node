@@ -258,6 +258,12 @@ async def get_signature(oracle: FullOracleRoundInfo, params: Union[PublishPriceP
 async def _get_signature_once(oracle: FullOracleRoundInfo,
                               params: Union[PublishPriceParams, PublishTaskParams],
                               message, my_signature, timeout=10):
+    if not oracle.internetName:
+        logger.warning('%s : Oracle %s has no valid on-chain URL', params.coin_pair, oracle.addr)
+        return None
+    if len(oracle.internetName.encode('utf-8')) > 2048:
+        logger.warning('%s : Oracle %s has an oversized on-chain URL', params.coin_pair, oracle.addr)
+        return None
     try:
         x = urllib3.util.parse_url(oracle.internetName)
     except (LocationParseError, ValueError, TypeError) as err:

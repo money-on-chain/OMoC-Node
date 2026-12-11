@@ -68,6 +68,8 @@ class BaseCoinPairService:
         round_info_data = await self.get_round_info()
         if is_error(bc_data):
             return bc_data
+        if is_error(round_info_data):
+            return round_info_data
         return OracleRoundInfo(*bc_data, round_info_data.round)
 
 

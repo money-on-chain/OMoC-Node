@@ -31,7 +31,7 @@ class OracleService:
             registered_oracle = await self.oracle_manager_service.get_registered_oracle_at_index(oracle_idx)
             if is_error(registered_oracle):
                 return registered_oracle
-            oracle = await self.oracle_manager_service.get_oracle_registration_info(registered_oracle[0])
+            oracle = await self.oracle_manager_service.get_oracle_registration_info(registered_oracle[1])
             if is_error(oracle):
                 return oracle
             oracles[oracle.addr] = oracle

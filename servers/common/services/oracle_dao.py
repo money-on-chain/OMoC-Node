@@ -18,9 +18,7 @@ class CoinPair:
 
     @staticmethod
     def shorter(cp):
-        while cp[-1] == "\x00":
-            cp = cp[:-1]
-        return cp
+        return cp.rstrip("\x00")
 
     def is_tasks_runner(self):
         return self.cp.lower().startswith("task")
@@ -58,8 +56,10 @@ class RoundInfo(collections.namedtuple("RoundInfo", ['round',
                                             "selectedOwners",
                                             "selectedOracles"])):
     def __repr__(self):
-        lock = datetime.fromtimestamp(self.lockPeriodTimestamp)
-        lock = lock.time()
+        try:
+            lock = datetime.fromtimestamp(self.lockPeriodTimestamp).time()
+        except (OverflowError, OSError, ValueError):
+            lock = self.lockPeriodTimestamp
         selected_oracles = ', '.join(to_med(str(oracle)) for oracle in self.selectedOracles)
         return f"RoundInfo(rnd={self.round}, startBlk={self.startBlock}, lockPeriod={lock}, selectedOracles={selected_oracles})"
 

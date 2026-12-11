@@ -40,6 +40,8 @@ class OracleBlockchainInfoLoop(BgTaskExecutor):
 
         if self._cps.is_info_service_available():
             data = await self._get_blocking_one_big_request()
+            if data is None:
+                data = await self._get_blocking_parallel_requests()
         else:
             data = await self._get_blocking_parallel_requests()
         if data:

@@ -57,7 +57,7 @@ class OracleManagerService:
         return await self.oracle_manager_call("getRegisteredOraclesLen")
 
     async def get_registered_oracle_at_index(self, idx: int):
-        return await self.oracle_manager_call("getRegisteredOracleAtIndex", idx)
+        return await self._contract.bc_call_with_url("getRegisteredOracleAtIndex", idx)
 
     async def set_oracle_name(self, address: BlockChainAddress, name: str, account: BlockchainAccount = None,
                               wait=False):
@@ -67,7 +67,7 @@ class OracleManagerService:
         return await self.oracle_manager_call("isOracleRegistered", address)
 
     async def get_oracle_registration_info(self, address: BlockChainAddress) -> OracleRegistrationInfo:
-        bc_data = await self.oracle_manager_call("getOracleRegistrationInfo", address)
+        bc_data = await self._contract.bc_call_with_url("getOracleRegistrationInfo", address)
         if is_error(bc_data):
             return bc_data
         return OracleRegistrationInfo(address, *bc_data)
@@ -90,5 +90,11 @@ class OracleManagerService:
             bc_data = await self.oracle_manager_call("getCoinPairAtIndex", i)
             if is_error(bc_data):
                 return bc_data
-            ret.append(CoinPair(bc_data.decode("ascii")))
+            try:
+                pair = CoinPair(bc_data.decode("ascii"))
+                if not str(pair):
+                    raise ValueError('empty coin pair')
+                ret.append(pair)
+            except (UnicodeDecodeError, ValueError) as err:
+                logger.warning('Skipping invalid on-chain coin pair at index %s: %s', i, err)
         return ret

@@ -5,11 +5,13 @@ import typing
 
 from common import settings
 from decorator import decorator
+from eth_abi import decode_abi
 from eth_typing import Primitives, HexStr
 from pydantic import AnyHttpUrl
 from starlette.datastructures import Secret
 from web3 import Web3, HTTPProvider
 from web3.exceptions import TransactionNotFound
+from web3._utils.abi import collapse_if_tuple
 
 from common.bg_task_executor import BgTaskExecutor
 from common.helpers import dt_now_at_utc
@@ -364,6 +366,50 @@ class BlockChainContract:
     async def bc_call(self, method, *args, account: BlockchainAccount = None, **kw):
         return await run_in_executor(lambda: self._contract.functions[method](*args, **kw).call(
             {'from': account} if account else {}))
+
+    @exec_with_catch_async
+    async def bc_call_with_url(self, method, *args):
+        """Decode a contract response without letting one invalid URL poison it.
+
+        These getters contain URL strings. Decode them as ABI bytes first, then
+        validate each one independently. Other contract getters retain Web3's
+        usual strict decoding.
+        """
+        output = next(item['outputs'] for item in self._contract.abi
+                      if item['type'] == 'function' and item['name'] == method)
+
+        def as_bytes_type(item):
+            abi_type = collapse_if_tuple(item)
+            return abi_type.replace('string', 'bytes')
+
+        def normalize(item, value):
+            abi_type = item['type']
+            if abi_type == 'string':
+                if len(value) > 2048:
+                    logger.warning('Ignoring oversized on-chain oracle URL (%s bytes)', len(value))
+                    return ''
+                try:
+                    return value.decode('utf-8')
+                except UnicodeDecodeError:
+                    logger.warning('Ignoring on-chain oracle URL with invalid UTF-8')
+                    return ''
+            if abi_type == 'address':
+                return Web3.toChecksumAddress(value)
+            if abi_type.startswith('tuple'):
+                if abi_type.endswith('[]'):
+                    return [normalize({'type': 'tuple', 'components': item['components']}, v)
+                            for v in value]
+                return tuple(normalize(component, v)
+                             for component, v in zip(item['components'], value))
+            return value
+
+        def call():
+            data = self._contract.encodeABI(fn_name=method, args=list(args))
+            raw = self._blockchain.W3.eth.call({'to': self.addr, 'data': data})
+            values = decode_abi([as_bytes_type(item) for item in output], bytes(raw))
+            return tuple(normalize(item, value) for item, value in zip(output, values))
+
+        return await run_in_executor(call)
 
     @exec_with_catch_async
     async def bc_execute(self, method, *args, account: BlockchainAccount = None, wait=False, last_gas_price=None, gas: int = None, **kw):
